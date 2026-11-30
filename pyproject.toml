@@ -51,10 +51,14 @@ mozsec-bugsy = "^1.0.0"
 prefpicker = {git = "https://github.com/MozillaSecurity/prefpicker.git"}
 python = "^3.11"
 
+[tool.poetry.group.codecov]
+optional = true
+
+[tool.poetry.group.codecov.dependencies]
+codecov-cli = "^11.3.2"
+
 [tool.poetry.group.dev.dependencies]
 black = "^25.1.0"
-codecov = "^2.1.13"
-codecov-cli = "^11.0.3"
 coverage = {extras = ["toml"], version = "^7.9.1"}
 flake8 = "^7.0.0"
 flake8-isort = "^6.1.1"
