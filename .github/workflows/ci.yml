@@ -16,19 +16,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install python
-        uses: actions/setup-python@v5
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
         with:
+          enable-cache: true
           python-version: "3.12"
 
-      - name: Install poetry
-        run: pipx install poetry
-
       - name: Install package
-        run: poetry install
+        run: uv sync --locked --group dev
 
       - name: Run linters
-        run: poetry run pre-commit run -a
+        run: uv run pre-commit run -a
 
   test:
     name: Python ${{ matrix.python-version }} (${{ matrix.platform }})
@@ -41,54 +39,38 @@ jobs:
         include:
           - python-version: "3.11"
             platform: ubuntu-latest
-            toxenv: py311
           - python-version: "3.12"
             platform: ubuntu-latest
-            toxenv: py312
           - python-version: "3.13"
             platform: ubuntu-latest
-            toxenv: py313
           - python-version: "3.14"
             platform: ubuntu-latest
-            toxenv: py314
           - python-version: "3.15"
             platform: ubuntu-latest
-            toxenv: py315
           - python-version: "3.12"
             platform: macos-latest
-            toxenv: py312
           - python-version: "3.12"
             platform: windows-latest
-            toxenv: py312
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
         with:
+          enable-cache: true
           python-version: ${{ matrix.python-version }}
 
-      - name: Install poetry
-        run: pipx install poetry
-
-      - name: Install tox
-        run: pipx install tox
+      - name: Install dependencies
+        run: uv sync --locked --group dev
 
       - name: Run tests
-        run: tox -e ${{ matrix.toxenv }}
+        run: uv run pytest --cache-clear --cov=src --cov-config=pyproject.toml --cov-report=term-missing --disable-pytest-warnings
 
       - name: Run codecov
-        if: matrix.platform == 'ubuntu-latest' && matrix.python-version == '3.13'
-        env:
-          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         run: |
-          if [ -z "$CODECOV_TOKEN" ]; then
-            echo "CODECOV_TOKEN is not configured; skipping Codecov upload."
-            exit 0
-          fi
-          tox -e codecov
-
+          uv run --python 3.14 --locked --group dev coverage xml --ignore-errors
+          uv run --python 3.14 --locked --group dev codecov upload-process
 
   release:
     runs-on: ubuntu-latest
@@ -100,31 +82,18 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install python
-        uses: actions/setup-python@v5
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
         with:
+          enable-cache: true
           python-version: "3.12"
 
-      - name: Install poetry
-        run: pipx install poetry
-
-      - name: Install twine
-        run: pipx install twine
-
       - name: Install package
-        run: poetry install
+        run: uv sync --locked --group dev
 
       - name: Run semantic-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          poetry run semantic-release -v version --no-changelog
-          poetry run semantic-release publish
-
-      - name: Upload to PyPi
-        env:
-          TWINE_USERNAME: __token__
-          TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN }}
-        run: |
-          poetry build
-          twine upload --skip-existing dist/*
+          uv run semantic-release -v version --no-changelog
+          uv run semantic-release publish
