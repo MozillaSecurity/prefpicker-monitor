@@ -39,12 +39,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - python-version: "3.9"
-            platform: ubuntu-latest
-            toxenv: py39
-          - python-version: "3.10"
-            platform: ubuntu-latest
-            toxenv: py310
           - python-version: "3.11"
             platform: ubuntu-latest
             toxenv: py311
@@ -54,6 +48,12 @@ jobs:
           - python-version: "3.13"
             platform: ubuntu-latest
             toxenv: py313
+          - python-version: "3.14"
+            platform: ubuntu-latest
+            toxenv: py314
+          - python-version: "3.15"
+            platform: ubuntu-latest
+            toxenv: py315
           - python-version: "3.12"
             platform: macos-latest
             toxenv: py312
@@ -79,10 +79,15 @@ jobs:
         run: tox -e ${{ matrix.toxenv }}
 
       - name: Run codecov
+        if: matrix.platform == 'ubuntu-latest' && matrix.python-version == '3.13'
         env:
-          CODECOV_TOKEN:
-            ${{ secrets.CODECOV_TOKEN }}
-        run: tox -e codecov
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        run: |
+          if [ -z "$CODECOV_TOKEN" ]; then
+            echo "CODECOV_TOKEN is not configured; skipping Codecov upload."
+            exit 0
+          fi
+          tox -e codecov
 
 
   release:
