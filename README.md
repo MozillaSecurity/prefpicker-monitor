@@ -2,23 +2,27 @@
 
 [![CI](https://github.com/MozillaSecurity/prefpicker-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/MozillaSecurity/prefpicker-monitor/actions/workflows/ci.yml)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
-[![codecov](https://codecov.io/gh/MozillaSecurity/prefpicker-monitor/branch/master/graph/badge.svg)](https://codecov.io/gh/MozillaSecurity/prefpicker-monitor)
+[![codecov](https://codecov.io/gh/MozillaSecurity/prefpicker-monitor/branch/main/graph/badge.svg)](https://codecov.io/gh/MozillaSecurity/prefpicker-monitor)
 
 Prefpicker bug dependency monitor
 
 ## Overview
-Prefpicker-monitor is a tool for monitoring bugs associated with individual prefs in prefpicker templates.  When a dependent bug has been resolved, prefpicker-monitor will open an issue indicating that the pref entry should be removed.'
+
+Prefpicker-monitor is a tool for monitoring bugs associated with individual prefs in prefpicker templates. When a dependent bug has been resolved, prefpicker-monitor will open an issue indicating that the pref entry should be removed.
 
 ## Installation
-```shell script
+
+```shell
 git clone https://github.com/MozillaSecurity/prefpicker-monitor
 cd prefpicker-monitor
-poetry install
+ uv sync --group dev
 ```
+
 ## Basic Usage
-```shell script
-> export GITHUB_TOKEN="ghp_988881adc9fc3655077dc2d4d757d480b5ea0e11"
-> poetry run prefmonitor
+
+```shell
+export GITHUB_TOKEN="your-github-token"
+uv run prefmonitor
 [2022-04-20 09:17:50] The pref "dom.imagecapture.enabled" has open dependencies.
 [2022-04-20 09:17:50] The pref "dom.paintWorklet.enabled" has open dependencies.
 [2022-04-20 09:17:51] The pref "dom.security.sanitizer.enabled" has open dependencies.
@@ -32,8 +36,10 @@ poetry install
 ```
 
 ## Contributing
-Before submitting commits, make sure that you install both the pre-commit and pre-commit commit-message hooks:
-```shell script
-> pre-commit install
-> pre-commit install --hook-type commit-msg
+
+Before submitting commits, install the pre-commit and commit-message hooks:
+
+```shell
+uv run pre-commit install
+uv run pre-commit install --hook-type commit-msg
 ```
