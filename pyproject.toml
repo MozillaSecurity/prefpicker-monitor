@@ -43,7 +43,7 @@ name = "prefmonitor"
 packages = [{from = "src", include = "prefmonitor"}]
 readme = "README.md"
 repository = "https://github.com/MozillaSecurity/prefpicker"
-version = "1.0.0"
+version = "2.0.0"
 
 [tool.poetry.dependencies]
 PyGithub = "^2.2.0"
