@@ -1287,8 +1287,8 @@ version = "2.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "mozsec-bugsy" },
-    { name = "prefpicker" },
     { name = "pygithub" },
+    { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
@@ -1317,8 +1317,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "mozsec-bugsy", specifier = ">=1,<2" },
-    { name = "prefpicker", git = "https://github.com/MozillaSecurity/prefpicker.git" },
     { name = "pygithub", specifier = ">=2.2,<3" },
+    { name = "pyyaml", specifier = ">=6,<7" },
 ]
 
 [package.metadata.requires-dev]
@@ -1342,14 +1342,6 @@ dev = [
     { name = "pytest-pylint", specifier = ">=0.21,<0.22" },
     { name = "python-semantic-release", specifier = ">=10.1,<11" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20240311,<7" },
-]
-
-[[package]]
-name = "prefpicker"
-version = "2.29.0"
-source = { git = "https://github.com/MozillaSecurity/prefpicker.git#e00d77c6b2fc303c89efd5feb3efa9c8b1fbecf9" }
-dependencies = [
-    { name = "pyyaml" },
 ]
 
 [[package]]

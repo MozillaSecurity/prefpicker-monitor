@@ -1,80 +1,246 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License,
 # v. 2.0. If a copy of the MPL was not distributed with this file, You can
 # obtain one at http://mozilla.org/MPL/2.0/.
-from json import dumps
-from pathlib import Path
-from types import SimpleNamespace
 import runpy
 
 import pytest
+from github import GithubException
+from github.ContentFile import ContentFile
 
-from github.Issue import Issue
+from prefmonitor.main import (
+    REPO_NAME,
+    TEMPLATE_DIR,
+    get_closed_prefs,
+    main,
+    monitor,
+    parse_args,
+    remove_pref,
+)
 
-from prefmonitor.main import get_closed_prefs, create_issues, ISSUE_TITLE, ISSUE_BODY
-from prefmonitor.main import main, parse_args
+PREF = "example.pref"
+TITLE = '[prefmonitor] - Template pref "example.pref" can be removed'
+BODY = (
+    'All entries in the `review_on_close` field for pref "example.pref" '
+    "have been resolved.  This pref entry can be safely removed."
+)
+TEMPLATE = """# Template header
+pref:
+  # Explanation of the tracked pref
+  example.pref:
+    review_on_close:
+    - 1
+    - 2
+    variants:
+      default:
+      - null
+  # Explanation of the other pref
+  other.pref:
+    variants:
+      default:
+      - true
+variant: []
+"""
+UPDATED = """# Template header
+pref:
+  # Explanation of the other pref
+  other.pref:
+    variants:
+      default:
+      - true
+variant: []
+"""
 
-BUG_ID = 123456
-TEMPLATE = {
-    "pref": {
-        "dom.imagecapture.enabled": {
-            "review_on_close": [BUG_ID],
-            "variants": {"default": [None]},
-        }
+
+@pytest.mark.parametrize(
+    "bugs, expected",
+    [
+        ([(1, "RESOLVED"), (2, "RESOLVED")], [PREF]),
+        ([(1, "RESOLVED"), (2, "NEW")], []),
+        ([(1, "RESOLVED")], []),
+        ([], []),
+    ],
+)
+def test_get_closed_prefs(mocker, bugs, expected):
+    """Require a resolved response for every listed bug.
+
+    :param mocker: Pytest fixture for creating mocks.
+    :param bugs: Bug IDs and statuses returned by the mocked Bugzilla client.
+    :param expected: Pref names expected to be eligible for removal.
+    """
+    bugsy = mocker.Mock()
+    bugsy.request.return_value = {
+        "bugs": [{"id": bug_id, "status": status} for bug_id, status in bugs]
     }
-}
+    assert get_closed_prefs(TEMPLATE, bugsy) == expected
+    bugsy.request.assert_called_once_with("bug", params={"id": [1, 2]})
 
 
-@pytest.mark.parametrize("status, count", [("RESOLVED", 1), ("NEW", 0)])
-def test_get_closed_prefs(mocker, status, count):
-    """Verify that prefs with resolved dependencies are identified"""
-    mocker.patch(
-        "prefmonitor.main.PrefPicker.templates", return_value=[Path("/foo/bar.yml")]
+def test_remove_pref_preserves_surrounding_comments():
+    """Verify that removing a pref preserves comments outside its entry."""
+    assert remove_pref(TEMPLATE, PREF) == UPDATED
+
+
+def test_remove_pref_removes_only_its_unused_variant():
+    """Remove a variant declaration only when its last reference is removed."""
+    template = TEMPLATE.replace(
+        "      - null\n", "      - null\n      extra:\n      - true\n"
     )
-    mocker.patch(
-        "pathlib.Path.read_bytes", return_value=dumps(TEMPLATE).encode("utf-8")
+    template = template.replace("variant: []", "variant:\n- extra")
+    assert remove_pref(template, PREF) == UPDATED
+
+    template = template.replace(
+        "variant:\n- extra", "      extra:\n      - false\nvariant:\n- extra"
     )
-    mocker.patch(
-        "prefmonitor.main.Bugsy.request",
-        return_value={"bugs": [{"id": BUG_ID, "status": status}]},
+    expected = UPDATED.replace(
+        "variant: []", "      extra:\n      - false\nvariant:\n- extra"
     )
-    assert len(get_closed_prefs()) == count
+    assert remove_pref(template, PREF) == expected
 
 
-@pytest.mark.parametrize("dry_run", [True, False])
-def test_create_issues_success(mocker, dry_run):
-    """Verify that issues are created"""
-    mock_github_class = mocker.patch("prefmonitor.main.Github")
-    mock_github_instance = mock_github_class.return_value
-    mock_repo = mock_github_instance.get_repo.return_value
+@pytest.fixture
+def repo(mocker):
+    """Provide a mock Prefpicker repository with two templates.
 
-    create_issues(["dom.imagecapture.enabled"], "", dry_run)
+    Both templates contain the same tracked pref, and the mocked Bugzilla
+    client reports that all of its dependencies are resolved.
 
-    title = ISSUE_TITLE.substitute({"pref": "dom.imagecapture.enabled"})
-    body = ISSUE_BODY.substitute({"pref": "dom.imagecapture.enabled"})
-    if dry_run:
-        mock_repo.create_issue.assert_not_called()
-    else:
-        mock_repo.create_issue.assert_called_once_with(title=title, body=body)
+    :param mocker: Pytest fixture for patching clients and creating mocks.
+    """
+    bugsy = mocker.patch("prefmonitor.main.Bugsy").return_value
+    bugsy.request.return_value = {
+        "bugs": [{"id": 1, "status": "RESOLVED"}, {"id": 2, "status": "RESOLVED"}]
+    }
+    repository = mocker.Mock()
+    repository.default_branch = "master"
+    repository.get_branch.return_value.commit.sha = "base-sha"
+    parent = repository.get_git_commit.return_value
+    parent.sha = "base-sha"
+    repository.create_git_commit.return_value.sha = "commit-sha"
+    repository.get_pulls.return_value = []
+    templates = []
+    for name in ("first.yml", "second.yml"):
+        template = mocker.Mock(
+            spec=ContentFile, type="file", path=f"{TEMPLATE_DIR}/{name}"
+        )
+        template.name = name
+        template.decoded_content = TEMPLATE.encode()
+        templates.append(template)
+    contents = {
+        TEMPLATE_DIR: templates,
+        **{template.path: template for template in templates},
+    }
+    repository.get_contents.side_effect = lambda path, *, ref: contents[path]
+    return repository
 
 
-def test_create_issues_duplicate(mocker):
-    """Verify that no duplicate issues are created"""
-    pref = "dom.imagecapture.enabled"
-    title = ISSUE_TITLE.substitute({"pref": pref})
+def test_monitor_creates_pull_request_with_removals(repo):
+    """Verify that one pull request removes a pref from both templates.
 
-    mock_github_class = mocker.patch("prefmonitor.main.Github")
-    mock_github_instance = mock_github_class.return_value
-    mock_repo = mock_github_instance.get_repo.return_value
+    Check that template reads use the same base revision as the removal commit
+    and that the pull request uses the expected title and body.
 
-    issue = mocker.MagicMock(Issue)
-    issue.title = title
-    mock_repo.get_issues = mocker.MagicMock(return_value=[issue])
+    :param repo: Mock Prefpicker repository containing both templates.
+    """
+    monitor(repo, False)
+    repo.get_branch.assert_called_once_with("master")
+    assert all(
+        call.kwargs == {"ref": "base-sha"} for call in repo.get_contents.call_args_list
+    )
+    changes = repo.create_git_tree.call_args.args[0]
+    assert [change._identity for change in changes] == [
+        {
+            "path": f"{TEMPLATE_DIR}/{name}",
+            "mode": "100644",
+            "type": "blob",
+            "content": UPDATED,
+        }
+        for name in ("first.yml", "second.yml")
+    ]
+    parent = repo.get_git_commit.return_value
+    repo.create_git_tree.assert_called_once_with(changes, base_tree=parent.tree)
+    repo.create_git_commit.assert_called_once_with(
+        f"fix(prefs): remove {PREF}", repo.create_git_tree.return_value, [parent]
+    )
+    head = repo.create_pull.call_args.kwargs["head"]
+    repo.create_git_ref.assert_called_once_with(f"refs/heads/{head}", "commit-sha")
+    repo.create_pull.assert_called_once_with(
+        base="master", head=head, title=TITLE, body=BODY
+    )
 
-    create_issues([pref], "", False)
-    mock_repo.create_issue.assert_not_called()
+
+@pytest.mark.parametrize("dry_run, duplicate", [(True, False), (False, True)])
+def test_monitor_skips_writes(repo, mocker, dry_run, duplicate):
+    """Verify that dry runs and existing pull requests cause no GitHub writes.
+
+    :param repo: Mock Prefpicker repository.
+    :param mocker: Pytest fixture for creating the existing pull request mock.
+    :param dry_run: Whether the monitor runs in preview mode.
+    :param duplicate: Whether an open pull request already covers the pref.
+    """
+    if duplicate:
+        pull = mocker.Mock()
+        pull.title = TITLE
+        repo.get_pulls.return_value = [pull]
+    monitor(repo, dry_run)
+    repo.create_git_tree.assert_not_called()
+    repo.create_git_commit.assert_not_called()
+    repo.create_git_ref.assert_not_called()
+    repo.get_git_ref.assert_not_called()
+    repo.create_pull.assert_not_called()
+
+
+def test_monitor_skips_last_pref(repo, caplog):
+    """Verify that the monitor logs and skips removals that would empty a template.
+
+    :param repo: Mock Prefpicker repository that will serve single-pref templates.
+    :param caplog: Pytest fixture that captures the skip warning.
+    """
+    template = TEMPLATE.replace(
+        "  # Explanation of the other pref\n  other.pref:\n"
+        "    variants:\n      default:\n      - true\n",
+        "",
+    )
+    for source in repo.get_contents(TEMPLATE_DIR, ref="base-sha"):
+        source.decoded_content = template.encode()
+    monitor(repo, False)
+    repo.create_git_tree.assert_not_called()
+    repo.create_pull.assert_not_called()
+    assert "it is the last pref" in caplog.text
+
+
+def test_monitor_retries_after_branch_creation(repo, mocker):
+    """Verify that a retry can open a pull request from a matching branch.
+
+    :param repo: Mock Prefpicker repository where the branch already exists.
+    :param mocker: Pytest fixture for creating the existing commit mock.
+    """
+    parent = repo.get_git_commit.return_value
+    existing = mocker.Mock(tree=repo.create_git_tree.return_value, parents=[parent])
+    repo.get_git_commit.side_effect = [parent, existing]
+    repo.create_git_ref.side_effect = GithubException(422)
+    monitor(repo, False)
+    repo.create_pull.assert_called_once()
+
+
+def test_monitor_rejects_branch_with_unexpected_changes(repo, mocker):
+    """Verify that a retry rejects an existing branch with a different tree.
+
+    :param repo: Mock Prefpicker repository where the branch already exists.
+    :param mocker: Pytest fixture for creating the unexpected commit mock.
+    """
+    parent = repo.get_git_commit.return_value
+    repo.get_git_commit.side_effect = [parent, mocker.Mock()]
+    repo.create_git_ref.side_effect = GithubException(422)
+    with pytest.raises(GithubException):
+        monitor(repo, False)
+    repo.create_pull.assert_not_called()
 
 
 def test_parse_args_token_and_options(monkeypatch):
+    """Verify that the CLI parses options and gives the explicit token precedence.
+
+    :param monkeypatch: Pytest fixture used to set the fallback token.
+    """
     monkeypatch.setenv("GITHUB_TOKEN", "environment-token")
     args = parse_args(["--token", "explicit-token", "--log-level", "DEBUG", "-d"])
     assert (args.token, args.log_level, args.dry_run) == (
@@ -86,6 +252,11 @@ def test_parse_args_token_and_options(monkeypatch):
 
 
 def test_parse_args_requires_token(monkeypatch, capsys):
+    """Verify that the CLI exits with an error when no token is available.
+
+    :param monkeypatch: Pytest fixture used to clear the fallback token.
+    :param capsys: Pytest fixture that captures the CLI error output.
+    """
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     with pytest.raises(SystemExit) as exc:
         parse_args([])
@@ -93,52 +264,23 @@ def test_parse_args_requires_token(monkeypatch, capsys):
     assert "You must supply a Github access token" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("prefs", [[], ["example.pref"]])
-def test_main_dispatches_resolved_prefs(mocker, prefs):
-    mocker.patch("prefmonitor.main.get_closed_prefs", return_value=prefs)
-    create = mocker.patch("prefmonitor.main.create_issues")
+def test_main_monitors_prefpicker(mocker):
+    """Verify that the CLI runs the monitor against Prefpicker in dry-run mode.
+
+    :param mocker: Pytest fixture used to patch the GitHub client and monitor.
+    """
+    github = mocker.patch("prefmonitor.main.Github").return_value.__enter__.return_value
+    run_monitor = mocker.patch("prefmonitor.main.monitor")
     main(["--token", "test-token", "--dry-run"])
-    if prefs:
-        create.assert_called_once_with(prefs, "test-token", True)
-    else:
-        create.assert_not_called()
+    github.get_repo.assert_called_once_with(REPO_NAME)
+    run_monitor.assert_called_once_with(github.get_repo.return_value, True)
 
 
 def test_module_entry_point(mocker):
+    """Verify that running the package as a module invokes the CLI.
+
+    :param mocker: Pytest fixture used to patch the CLI entry point.
+    """
     entry = mocker.patch("prefmonitor.main.main")
     runpy.run_module("prefmonitor.__main__", run_name="__main__")
     entry.assert_called_once_with()
-
-
-@pytest.mark.parametrize(
-    "statuses, expected",
-    [(["RESOLVED", "RESOLVED"], True), (["RESOLVED", "NEW"], False)],
-)
-def test_get_closed_prefs_multiple_dependencies(mocker, statuses, expected):
-    template = {"pref": {"tracked": {"review_on_close": [1, 2]}, "untracked": {}}}
-    mocker.patch(
-        "prefmonitor.main.PrefPicker.templates", return_value=[Path("/template.yml")]
-    )
-    mocker.patch("pathlib.Path.read_bytes", return_value=dumps(template).encode())
-    request = mocker.patch(
-        "prefmonitor.main.Bugsy.request",
-        return_value={"bugs": [{"status": status} for status in statuses]},
-    )
-    assert get_closed_prefs() == (["tracked"] if expected else [])
-    request.assert_called_once_with("bug", params={"id": [1, 2]})
-
-
-@pytest.mark.parametrize("duplicate", [True, False])
-def test_create_issues_with_existing_issues(mocker, duplicate):
-    repo = mocker.patch("prefmonitor.main.Github").return_value.get_repo.return_value
-    title = ISSUE_TITLE.substitute(pref="example.pref")
-    repo.get_issues.return_value = [SimpleNamespace(title="unrelated")]
-    if duplicate:
-        repo.get_issues.return_value.append(SimpleNamespace(title=title))
-    create_issues(["example.pref"], "token", False)
-    if duplicate:
-        repo.create_issue.assert_not_called()
-    else:
-        repo.create_issue.assert_called_once_with(
-            title=title, body=ISSUE_BODY.substitute(pref="example.pref")
-        )

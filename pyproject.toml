@@ -22,8 +22,8 @@ classifiers = [
 ]
 dependencies = [
   "mozsec-bugsy>=1,<2",
-  "prefpicker @ git+https://github.com/MozillaSecurity/prefpicker.git",
   "pygithub>=2.2,<3",
+  "pyyaml>=6,<7",
 ]
 urls.Homepage = "https://github.com/MozillaSecurity/prefpicker-monitor"
 urls.Repository = "https://github.com/MozillaSecurity/prefpicker"

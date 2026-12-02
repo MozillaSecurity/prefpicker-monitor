@@ -8,7 +8,9 @@ Prefpicker bug dependency monitor
 
 ## Overview
 
-Prefpicker-monitor is a tool for monitoring bugs associated with individual prefs in prefpicker templates. When a dependent bug has been resolved, prefpicker-monitor will open an issue indicating that the pref entry should be removed.
+Prefpicker-monitor checks the pref templates on Prefpicker's default branch. When all bugs listed in a pref entry's `review_on_close` field are resolved, it opens a pull request that removes the entry. Each pull request covers one pref and can update multiple templates.
+
+Maintainers can edit open removal PRs to resolve conflicts or remove a variant that became unused after another PR merged. A template's last pref requires manual review because Prefpicker rejects an empty template.
 
 ## Installation
 
@@ -23,17 +25,14 @@ cd prefpicker-monitor
 ```shell
 export GITHUB_TOKEN="your-github-token"
 uv run prefmonitor
-[2022-04-20 09:17:50] The pref "dom.imagecapture.enabled" has open dependencies.
-[2022-04-20 09:17:50] The pref "dom.paintWorklet.enabled" has open dependencies.
-[2022-04-20 09:17:51] The pref "dom.security.sanitizer.enabled" has open dependencies.
-[2022-04-20 09:17:51] The pref "dom.vr.puppet.enabled" has open dependencies.
-[2022-04-20 09:17:52] The pref "media.getusermedia.audiocapture.enabled" has open dependencies.
-[2022-04-20 09:17:52] The pref "media.getusermedia.browser.enabled" has open dependencies.
-[2022-04-20 09:17:53] The pref "media.track.enabled" has open dependencies.
-[2022-04-20 09:17:53] The pref "media.webspeech.recognition.enable" has open dependencies.
+[2022-04-20 09:17:50] The pref "dom.imagecapture.enabled" has unresolved dependencies.
 [2022-04-20 09:17:53] All dependent bugs for pref "foo.bar.pref" have been resolved.
-[2022-04-20 09:17:53] Creating issue: [prefmonitor] - Template pref "foo.bar.pref" can be removed
+[2022-04-20 09:17:53] Creating pull request: [prefmonitor] - Template pref "foo.bar.pref" can be removed
 ```
+
+Use `uv run prefmonitor --dry-run` to preview which pull requests would open without writing to GitHub.
+
+The GitHub token needs `contents: write` and `pull-requests: write` on `MozillaSecurity/prefpicker`. When the Prefpicker workflow uses `GITHUB_TOKEN`, enable **Allow GitHub Actions to create and approve pull requests** in the [repository's Actions settings](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#preventing-github-actions-from-creating-or-approving-pull-requests).
 
 ## Contributing
 
