@@ -5,19 +5,14 @@ repos:
     hooks:
       - id: gitlint
         args: [--contrib=contrib-title-conventional-commits, --ignore=body-is-missing, --msg-filename]
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
   - repo: local
     hooks:
-      - id: black
-        name: black
-        entry: uv run black --check --diff
-        language: system
-        types: [ python ]
-      - id: flake8
-        name: flake8
-        entry: uv run flake8
-        language: system
-        types: [ python ]
-        require_serial: true
       - id: mypy
         name: mypy
         entry: uv run mypy src
