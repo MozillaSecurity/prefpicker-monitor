@@ -8,7 +8,7 @@ Prefpicker bug dependency monitor
 
 ## Overview
 
-Prefpicker-monitor checks the pref templates on Prefpicker's default branch. When all bugs listed in a pref entry's `review_on_close` field are resolved, it opens a pull request that removes the entry. Each pull request covers one pref and can update multiple templates.
+Prefpicker-monitor checks the pref templates on Prefpicker's default branch. When all bugs listed in a pref entry's `review_on_close` field are resolved, it opens a pull request that removes the entry. When all bugs listed in a pref entry's `disabled` field are resolved, it opens a pull request that removes the field, which enables the pref.
 
 Maintainers can edit open removal PRs to resolve conflicts or remove a variant that became unused after another PR merged. A template's last pref requires manual review because Prefpicker rejects an empty template.
 
@@ -25,8 +25,8 @@ cd prefpicker-monitor
 ```shell
 export GITHUB_TOKEN="your-github-token"
 uv run prefmonitor
-[2022-04-20 09:17:50] The pref "dom.imagecapture.enabled" has unresolved dependencies.
-[2022-04-20 09:17:53] All dependent bugs for pref "foo.bar.pref" have been resolved.
+[2022-04-20 09:17:50] The pref "dom.imagecapture.enabled" has unresolved `review_on_close` bugs.
+[2022-04-20 09:17:53] All `review_on_close` bugs for pref "foo.bar.pref" have been resolved.
 [2022-04-20 09:17:53] Creating pull request: [prefmonitor] - Template pref "foo.bar.pref" can be removed
 ```
 
