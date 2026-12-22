@@ -1,7 +1,7 @@
 # prefpicker-monitor
 
 [![CI](https://github.com/MozillaSecurity/prefpicker-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/MozillaSecurity/prefpicker-monitor/actions/workflows/ci.yml)
-[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![codecov](https://codecov.io/gh/MozillaSecurity/prefpicker-monitor/branch/main/graph/badge.svg)](https://codecov.io/gh/MozillaSecurity/prefpicker-monitor)
 
 Prefpicker bug dependency monitor
